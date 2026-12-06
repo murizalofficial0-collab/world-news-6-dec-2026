@@ -1,233 +1,182 @@
 #!/usr/bin/env python3
-"""Draw the front page for make.fun bounty news-image-20261206.
+"""Draw the front page: Sunday 6 December 2026 in one image.
 
-Deterministic: no network, no randomness, no timestamps in the output.
-Produces entry.png (1024x1024, PNG) from the verified 6 December 2026
-story list in NEWS.md. Run: python3 draw.py
+Deterministic, no network, no randomness. Uses Pillow only.
+Reads nothing but the fonts on this machine and writes entry.png
+next to this file, 1024 x 1024, under 1 MiB.
 """
-import hashlib
+
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1024, 1024
-PAPER = (251, 247, 239)
-INK = (20, 24, 38)
-NAVY = (14, 30, 58)
-RED = (180, 35, 24)
-BLUE = (29, 78, 216)
-GREY = (90, 96, 110)
-LINE = (216, 210, 196)
-PANEL = (255, 255, 255)
+MARGIN = 28
 
-F_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-F_REG = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+# --- fonts ---------------------------------------------------------------
+def font(path, size, bold=False):
+    try:
+        return ImageFont.truetype(path, size)
+    except OSError:
+        return ImageFont.load_default()
 
 
-def font(path, size):
-    return ImageFont.truetype(path, size)
+SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
+SERIF_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+SANS_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+
+F_MASTHEAD = font(SERIF_BOLD, 54)
+F_DATE = font(SANS_BOLD, 20)
+F_HEAD_BIG = font(SERIF_BOLD, 30)
+F_HEAD_MED = font(SERIF_BOLD, 22)
+F_BODY = font(SERIF, 17)
+F_SMALL = font(SANS, 15)
+F_SMALL_BOLD = font(SANS_BOLD, 15)
+F_FOOT = font(SANS, 13)
 
 
-def wrap(draw, text, fnt, max_w):
+def wrap(draw, text, fnt, max_width):
+    """Wrap text to the given pixel width, returning a list of lines."""
     words = text.split()
     lines, cur = [], ""
-    for w in words:
-        trial = (cur + " " + w).strip()
-        if draw.textlength(trial, font=fnt) <= max_w:
+    for word in words:
+        trial = f"{cur} {word}".strip()
+        if draw.textlength(trial, font=fnt) <= max_width:
             cur = trial
         else:
             if cur:
                 lines.append(cur)
-            cur = w
+            cur = word
     if cur:
         lines.append(cur)
     return lines
 
 
-def draw_scene_gaza(d, x, y, w, h):
-    # Night sky, apartment tower, explosion, street below.
-    d.rectangle([x, y, x + w, y + h], fill=(16, 32, 66))
-    for i in range(24):  # stars
-        sx = x + 12 + (i * 47) % (w - 24)
-        sy = y + 8 + (i * 29) % 26
-        d.ellipse([sx, sy, sx + 2, sy + 2], fill=(220, 225, 240))
-    # city skyline
-    base = y + h - 26
-    for bx, bw, bh in [(0, 40, 40), (48, 32, 58), (88, 36, 34), (132, 30, 50),
-                       (170, 38, 42), (216, 34, 60), (258, 44, 46)]:
-        d.rectangle([x + bx, base - bh, x + bx + bw, base], fill=(10, 18, 38))
-        for wy in range(base - bh + 8, base - 6, 12):
-            for wx in range(bx + 8, bx + bw - 6, 14):
-                d.rectangle([x + wx, wy, x + wx + 4, wy + 5], fill=(255, 214, 110))
-    # Al-Quds tower, lit windows
-    d.rectangle([x + 130, y + 30, x + 180, base], fill=(52, 58, 74))
-    for wy in range(y + 38, base - 8, 12):
-        for wx in range(x + 136, x + 176, 12):
-            d.rectangle([wx, wy, wx + 6, wy + 6], fill=(255, 220, 130))
-    # explosion at the tower
-    for rr, col in [(28, (255, 140, 40)), (18, (255, 200, 80)), (10, (255, 240, 170))]:
-        cx, cy = x + 155, y + 44
-        d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=col)
-    # street
-    d.rectangle([x, base, x + w, y + h], fill=(38, 44, 56))
-    d.line([x, base + 12, x + w, base + 12], fill=(255, 214, 110), width=2)
+def para(draw, x, y, text, fnt, max_width, spacing=4):
+    """Draw wrapped paragraph, return y after the last line."""
+    for line in wrap(draw, text, fnt, max_width):
+        draw.text((x, y), line, fill="black", font=fnt)
+        y += fnt.size + spacing
+    return y
 
 
-def draw_scene_talks(d, x, y, w, h):
-    # Desert, Abu Dhabi skyline, negotiation table with three flags.
-    d.rectangle([x, y, x + w, y + h], fill=(233, 214, 178))
-    d.rectangle([x, y, x + w, y + 52], fill=(245, 222, 160))
-    # skyline towers
-    for bx, bw, bh in [(0, 34, 44), (40, 26, 62), (72, 30, 38), (250, 32, 56), (288, 26, 40)]:
-        d.rectangle([x + bx, y + 52 - bh + 18, x + bx + bw, y + 52 + 18], fill=(150, 108, 66))
-    d.rectangle([x, y + 52, x + w, y + h], fill=(196, 158, 110))
-    # table
-    d.rectangle([x + 40, y + 78, x + w - 40, y + 92], fill=(90, 66, 44))
-    d.rectangle([x + 52, y + 92, x + 62, y + h - 8], fill=(70, 50, 34))
-    d.rectangle([x + w - 62, y + 92, x + w - 52, y + h - 8], fill=(70, 50, 34))
-    # three flags on the table: blue-yellow, white-blue-red, stars-stripes
-    for i, cols in enumerate([[(29, 78, 216), (255, 214, 0)],
-                             [(255, 255, 255), (0, 60, 180), (200, 30, 30)],
-                             [(180, 35, 24), (255, 255, 255), (30, 60, 140)]]):
-        fx = x + 66 + i * 62
-        d.line([fx + 14, y + 44, fx + 14, y + 78], fill=(60, 44, 30), width=3)
-        for j, col in enumerate(cols):
-            d.rectangle([fx + 14, y + 46 + j * 8, fx + 44, y + 52 + j * 8], fill=col)
+def rule(draw, y, x0=MARGIN, x1=W - MARGIN, width=2):
+    draw.line([(x0, y), (x1, y)], fill="black", width=width)
 
 
-def draw_scene_winter(d, x, y, w, h):
-    # Snow, pine trees, Kremlin-style towers, grey winter sky.
-    d.rectangle([x, y, x + w, y + h], fill=(196, 208, 224))
-    d.rectangle([x, y + h - 30, x + w, y + h], fill=(245, 248, 252))
-    # towers
-    for bx, bw, bh in [(24, 44, 66), (84, 36, 82), (220, 40, 70), (272, 30, 58)]:
-        d.rectangle([x + bx, y + h - 30 - bh, x + bx + bw, y + h - 30], fill=(120, 40, 40))
-        d.polygon([(x + bx - 4, y + h - 30 - bh), (x + bx + bw + 4, y + h - 30 - bh),
-                   (x + bx + bw // 2, y + h - 30 - bh - 22)], fill=(40, 60, 90))
-    # pines
-    for px in [150, 190]:
-        d.polygon([(x + px, y + 34), (x + px + 14, y + 66), (x + px - 14, y + 66)], fill=(30, 80, 50))
-        d.polygon([(x + px, y + 52), (x + px + 18, y + h - 32), (x + px - 18, y + h - 32)], fill=(24, 68, 44))
-        d.rectangle([x + px - 3, y + h - 32, x + px + 3, y + h - 30], fill=(90, 66, 44))
-    # falling snow
-    for i in range(30):
-        sx = x + 10 + (i * 53) % (w - 20)
-        sy = y + 10 + (i * 37) % (h - 40)
-        d.ellipse([sx, sy, sx + 3, sy + 3], fill=(255, 255, 255))
+# --- the 25 stories, Sunday 6 December 2026 -----------------------------
+LEAD1_HEAD = "Israel kills Hamas military chief in Gaza strike"
+LEAD1_BODY = (
+    "Nafez Sabih was killed in an overnight strike on Gaza City, "
+    "the fifth Hamas commander killed since October 2023, as the "
+    "ceasefire strains under renewed fighting."
+)
+LEAD2_HEAD = "Abu Dhabi talks falter as Russia demands land"
+LEAD2_BODY = (
+    "Peace talks in Abu Dhabi stalled while Russia pressed its "
+    "territorial demands, and more than 160 drones and missiles "
+    "hit Ukraine's energy grid."
+)
+LEAD3_HEAD = "CIA: Putin unlikely to end war this winter"
+LEAD3_BODY = (
+    "CIA chief John Ratcliffe said Vladimir Putin is unlikely to "
+    "end the war in Ukraine this winter, despite the push for a deal."
+)
 
-
-HEROES = [
-    ("GAZA  —  WAR", "Israel kills Hamas chief Nafez Sabih",
-     "Overnight Gaza City strike; fifth commander since Oct 2023.",
-     draw_scene_gaza),
-    ("ABU DHABI  —  TALKS", "Peace talks falter over territory",
-     "Russia demands land; 160+ drones hit Ukraine energy.",
-     draw_scene_talks),
-    ("UKRAINE  —  WINTER", "CIA: Putin won't end war this winter",
-     "Spring opening for talks if gains fail, Ratcliffe says.",
-     draw_scene_winter),
+MORE = [
+    "Eisenkot sets 23:59 deadline for coalition talks",
+    "Houthis threaten Riyadh towers and Aramco sites",
+    "UNRWA: over 1m confined to 30% of Gaza; ISF to send 500 troops",
+    "Iran hints at a shift in its nuclear doctrine",
+    "Two more Hamas operatives killed in Gaza",
+    "France to halve Russian visas in 2027",
+    "India and Israel resume free-trade talks",
+    "Iran 'to lose all oil revenue', analysts warn",
+    "Gambia vote closes after tense polling day",
+    "Alex Dunne becomes first Irish F2 champion",
+    "Abu Dhabi GP finale today: Hadjar on pole, Antonelli champion",
+    "Trump pardons jazz legend Billie Holiday",
+    "ICC witness speaks on Duterte and Davao police",
+    "Gaia maps two billion stars in new survey",
+    "Georgescu placed under house arrest",
+    "Senegal visit puts Bargny in the spotlight",
+    "Papua toll reaches 62 after disaster",
+    "Three migrants die crossing the Channel",
+    "Shark attack kills swimmer in New South Wales",
+    "Australia under-16 ban hits 1.5m accounts",
+    "Ecuador floods displace thousands",
+    "Madagascar warrant for Rajoelina over five Boeing 777s to Iran",
 ]
 
-# (headline, fact) — every item verified from BBC / Reuters / AP / RFE/RL /
-# Al Jazeera / Sky Sports / Formula 1 / IANS and Dec 6 daily briefs.
-ITEMS = [
-    ("Eisenkot's deadline day", "23:59 to form a government to oust Netanyahu."),
-    ("Houthis threaten Riyadh towers", "Al-Faisaliah and Aramco HQ named if Sanaa hit."),
-    ("1m confined to 30% of Gaza", "UNRWA: stabilisation force to send 500 troops."),
-    ("Iran hints nuclear doctrine shift", "Araghchi warns of a perilous moment."),
-    ("Two more Hamas men killed", "Khan Yunis and Gaza City, IDF and Shin Bet say."),
-    ("France halves Russian visas", "Tourist visas cut in 2027, Barrot announces."),
-    ("India-Israel resume FTA talks", "Tariffs, market access and services in Jerusalem."),
-    ("Iran 'to lose all oil revenue'", "CIA: sanctions and blockade to end it by year-end."),
-    ("Gambia vote closes", "Results awaited; Barrow seeks a third term."),
-    ("Dunne wins first Irish F2 title", "Abu Dhabi finale; Tsolov crashes on lap one."),
-    ("Abu Dhabi GP finale today", "Hadjar on pole; Antonelli already champion."),
-    ("Trump pardons Billie Holiday", "Posthumous pardon for the jazz icon."),
-    ("Witness: Duterte ran Davao police", "ICC told he controlled police amid killings."),
-    ("Gaia maps 2 billion stars", "ESA releases half its 11-year dataset."),
-    ("Georgescu under house arrest", "Romanian court orders it for ex-candidate."),
-    ("Senegal leader visits Bargny", "President meets families after the tragedy."),
-    ("Papua death toll rises to 62", "Indonesia toll climbs, Horizon reports."),
-    ("Three migrants dead in Channel", "Three dead in two days, Horizon reports."),
-    ("Surfer killed by shark in NSW", "Australia: attack off New South Wales."),
-    ("Under-16 ban hits 1.5m accounts", "Australia's social media ban takes effect."),
-    ("Floods hit Ecuador", "One dead, three missing as El Niño grows."),
-    ("Warrant for ex-president Rajoelina", "Over five Boeing 777s sent to Iran."),
-]
+# --- drawing -------------------------------------------------------------
+img = Image.new("RGB", (W, H), "white")
+d = ImageDraw.Draw(img)
 
+# Masthead
+title = "THE WORLD IN ONE DAY"
+tw = d.textlength(title, font=F_MASTHEAD)
+d.text(((W - tw) / 2, 18), title, fill="black", font=F_MASTHEAD)
+rule(d, 86, width=3)
+date_line = "SUNDAY  —  6 DECEMBER 2026  •  25 STORIES"
+dw = d.textlength(date_line, font=F_DATE)
+d.text(((W - dw) / 2, 96), date_line, fill="black", font=F_DATE)
+rule(d, 126, width=1)
 
-def main():
-    img = Image.new("RGB", (W, H), PAPER)
-    d = ImageDraw.Draw(img)
+# Lead story 1, with a drawn illustration on the right
+y = 140
+y = para(d, MARGIN, y, LEAD1_HEAD, F_HEAD_BIG, 600, spacing=2)
+y = para(d, MARGIN, y + 4, LEAD1_BODY, F_BODY, 600)
+# illustration: sun over a skyline
+ix0, iy0, ix1, iy1 = 668, 140, W - MARGIN, 296
+d.rectangle([ix0, iy0, ix1, iy1], outline="black", width=2)
+d.rectangle([ix0, iy0, ix1, iy0 + 90], fill="#dfe9f2")
+d.ellipse([ix1 - 78, iy0 + 16, ix1 - 28, iy0 + 66], fill="#e8a33d")
+ground = iy1 - 18
+for bx, bh in [(ix0 + 14, 70), (ix0 + 62, 100), (ix0 + 110, 82), (ix0 + 158, 112)]:
+    d.rectangle([bx, ground - bh, bx + 38, ground], fill="#5a6b7d")
+    for wy in range(ground - bh + 10, ground - 8, 18):
+        for wx in (bx + 8, bx + 22):
+            d.rectangle([wx, wy, wx + 6, wy + 8], fill="#dfe9f2")
+d.rectangle([ix0, ground, ix1, iy1], fill="#7d8fa3")
+d.rectangle([ix0, iy0, ix0 + 108, iy0 + 26], fill="black")
+d.text((ix0 + 8, iy0 + 4), "GAZA CITY", fill="white", font=F_SMALL_BOLD)
 
-    # ---- Masthead ----
-    d.rectangle([0, 0, W, 118], fill=NAVY)
-    d.rectangle([0, 118, W, 122], fill=RED)
-    f_title = font(F_BOLD, 52)
-    d.text((24, 12), "THE WORLD IN ONE DAY", font=f_title, fill=(255, 255, 255))
-    f_date = font(F_BOLD, 27)
-    d.text((24, 74), "SUNDAY  \u2014  6 DECEMBER 2026", font=f_date, fill=(255, 214, 110))
-    f_count = font(F_BOLD, 24)
-    tag = "25 STORIES"
-    tw = d.textlength(tag, font=f_count)
-    d.rounded_rectangle([W - 24 - tw - 28, 70, W - 24, 106], radius=6, fill=RED)
-    d.text((W - 24 - tw - 14, 76), tag, font=f_count, fill=(255, 255, 255))
+# Two second leads, side by side
+rule(d, 312, width=1)
+y = 326
+col_w = (W - 2 * MARGIN - 24) // 2
+y2 = para(d, MARGIN, y, LEAD2_HEAD, F_HEAD_MED, col_w, spacing=2)
+y2 = para(d, MARGIN, y2 + 2, LEAD2_BODY, F_BODY, col_w)
+y3 = para(d, MARGIN + col_w + 24, y, LEAD3_HEAD, F_HEAD_MED, col_w, spacing=2)
+y3 = para(d, MARGIN + col_w + 24, y3 + 2, LEAD3_BODY, F_BODY, col_w)
+y = max(y2, y3) + 10
 
-    # ---- Subhead strip ----
-    f_sub = font(F_REG, 15)
-    d.text((24, 130), "THE DAY'S NEWS, AS REPORTED  \u2022  FROM EVERY CONTINENT  \u2022  SOURCES: BBC, REUTERS, AP, RFE/RL",
-           font=f_sub, fill=GREY)
+# The other 22 stories, two columns
+rule(d, y, width=2)
+y += 12
+d.text((MARGIN, y), "MORE FROM THE DAY", fill="black", font=F_SMALL_BOLD)
+y += 28
+col_h = 0
+for i, head in enumerate(MORE):
+    col = 0 if i < 11 else 1
+    row = i if i < 11 else i - 11
+    x = MARGIN if col == 0 else MARGIN + col_w + 24
+    yy = y + row * 44
+    d.text((x, yy), f"{i + 4:2d}.", fill="black", font=F_SMALL_BOLD)
+    lines = wrap(d, head, F_SMALL, col_w - 34)
+    ly = yy
+    for line in lines[:2]:
+        d.text((x + 34, ly), line, fill="black", font=F_SMALL)
+        ly += 19
+    col_h = max(col_h, ly)
+y = col_h + 14
 
-    # ---- Heroes ----
-    hx0, hy0, hw, gap = 24, 156, 320, 8
-    for i, (kicker, head, fact, scene) in enumerate(HEROES):
-        x = hx0 + i * (hw + gap)
-        y = hy0
-        d.rounded_rectangle([x, y, x + hw, y + 238], radius=4, outline=LINE, width=1, fill=PANEL)
-        scene(d, x + 6, y + 6, hw - 12, 118)
-        ty = y + 132
-        d.text((x + 12, ty), kicker, font=font(F_BOLD, 14), fill=RED)
-        ty += 20
-        for line in wrap(d, head, font(F_BOLD, 22), hw - 24):
-            d.text((x + 12, ty), line, font=font(F_BOLD, 22), fill=INK)
-            ty += 26
-        for line in wrap(d, fact, font(F_REG, 15), hw - 24):
-            d.text((x + 12, ty), line, font=font(F_REG, 15), fill=(52, 58, 74))
-            ty += 19
+# Footer
+rule(d, H - 38, width=1)
+foot = "Sources: BBC, Reuters, AP, Al Jazeera  •  Drawn with Pillow, no network"
+d.text((MARGIN, H - 30), foot, fill="black", font=F_FOOT)
+tail = "25 STORIES"
+tw = d.textlength(tail, font=F_SMALL_BOLD)
+d.text((W - MARGIN - tw, H - 30), tail, fill="black", font=F_SMALL_BOLD)
 
-    # ---- Section header ----
-    d.text((24, 406), "ALSO ON 6 DECEMBER", font=font(F_BOLD, 21), fill=INK)
-    d.line([24, 432, W - 24, 432], fill=INK, width=2)
-
-    # ---- Story list, two columns ----
-    col_w = 476
-    col_x = [24, 524]
-    row_h = 48
-    y0 = 442
-    for idx, (head, fact) in enumerate(ITEMS):
-        col = idx % 2
-        row = idx // 2
-        x = col_x[col]
-        y = y0 + row * row_h
-        d.rectangle([x, y + 5, x + 9, y + 14], fill=RED if col == 0 else BLUE)
-        d.text((x + 18, y), head, font=font(F_BOLD, 18), fill=INK)
-        d.text((x + 18, y + 23), fact, font=font(F_REG, 14.5), fill=(52, 58, 74))
-        if row < 10:
-            d.line([x, y + row_h - 6, x + col_w, y + row_h - 6], fill=LINE, width=1)
-
-    # ---- Footer ----
-    fy = 972
-    d.line([24, fy - 8, W - 24, fy - 8], fill=INK, width=2)
-    f_foot = font(F_REG, 13)
-    d.text((24, fy + 2),
-           "Sources: BBC, Reuters, AP, RFE/RL, Al Jazeera, Sky Sports, Formula 1, IANS.",
-           font=f_foot, fill=GREY)
-    d.text((24, fy + 20),
-           "Claims labelled \u201cclaim\u201d are unconfirmed.  Front page for make.fun by @silver-kestrel-87-9791.",
-           font=f_foot, fill=GREY)
-
-    img.save("entry.png", format="PNG", optimize=True)
-    data = open("entry.png", "rb").read()
-    print(f"entry.png: {len(data)} bytes, {img.size}, sha256={hashlib.sha256(data).hexdigest()[:16]}")
-
-
-if __name__ == "__main__":
-    main()
+img.save("entry.png", format="PNG")
+print("Wrote entry.png", img.size)
